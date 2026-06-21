@@ -1,30 +1,41 @@
 import { google } from 'googleapis';
 import { NextResponse } from 'next/server';
-import credentials from '../../../credentials.json';
 
 export async function GET() {
   try {
+    // 1. Pull the secret keys from Vercel's Environment Variables
+    const credentialsEnv = process.env.GOOGLE_CREDENTIALS;
+    
+    if (!credentialsEnv) {
+      console.error("GOOGLE_CREDENTIALS environment variable is missing.");
+      return NextResponse.json({ error: 'Server misconfiguration' }, { status: 500 });
+    }
+
+    // 2. Parse the JSON string back into an object
+    const creds = JSON.parse(credentialsEnv);
+
+    // 3. Authenticate with Google
     const auth = new google.auth.GoogleAuth({
       credentials: {
-        client_email: credentials.client_email,
-        private_key: credentials.private_key,
+        client_email: creds.client_email,
+        // We use .replace() here because environment variables sometimes mess up the formatting of private keys
+        private_key: creds.private_key.replace(/\\n/g, '\n'), 
       },
       scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
     });
-
+    
     const sheets = google.sheets({ version: 'v4', auth });
     
-    // Replace with your actual Sheet ID and the exact name of the tab (e.g., 'Form Responses 1')
+    // 4. Fetch the data (Make sure your actual Spreadsheet ID is here!)
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: '1WARktm4dM5cffxjgIbx9fp4hsPfUFH45xB9tu6qlB18',
+      spreadsheetId: '1WARktm4dM5cffxjgIbx9fp4hsPfUFH45xB9tu6qlB18', 
       range: 'Form Responses 1!A2:D100', 
     });
 
     const rows = response.data.values;
     if (!rows || rows.length === 0) return NextResponse.json({ data: [] });
 
-    // Map the rows into a clean JSON format
-    // Assuming columns: A=Timestamp, B=Name, C=Project Choice, D=Reason
+    // 5. Format the data
     const formattedData = rows.map((row) => ({
       timestamp: row[0] || '',
       name: row[1] || 'Anonymous',
@@ -34,6 +45,7 @@ export async function GET() {
 
     return NextResponse.json({ data: formattedData });
   } catch (error) {
+    console.error("API Error:", error);
     return NextResponse.json({ error: 'Failed to fetch data' }, { status: 500 });
   }
 }
